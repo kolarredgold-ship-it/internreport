@@ -693,6 +693,10 @@ export type Database = {
           total_balance: number
         }[]
       }
+      get_practice_questions: {
+        Args: { p_category: string; p_subcategory: string }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
