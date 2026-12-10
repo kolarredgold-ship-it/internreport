@@ -23,6 +23,7 @@ export type Database = {
           tokens_used: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           feature: string
@@ -59,6 +60,7 @@ export type Database = {
           university: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           content: string
@@ -113,6 +115,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           actual_price?: number | null
           category?: string
@@ -161,6 +164,7 @@ export type Database = {
           user_answer: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ai_feedback?: string | null
           ai_score?: number
@@ -207,6 +211,7 @@ export type Database = {
           verified_at: string | null
           verified_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -290,6 +295,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           college_name?: string | null
           course?: string | null
@@ -337,6 +343,7 @@ export type Database = {
           tags: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           answer: string
           category?: string
@@ -375,6 +382,7 @@ export type Database = {
           referrer_user_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           bonus_amount?: number | null
           created_at?: string
@@ -425,6 +433,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           academic_year: string
           college_name: string
@@ -490,6 +499,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           created_at?: string
@@ -523,6 +533,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -549,6 +560,7 @@ export type Database = {
           welcome_bonus: number
           withdrawable_balance: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -587,6 +599,7 @@ export type Database = {
           upi_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           amount: number
@@ -633,6 +646,7 @@ export type Database = {
           title: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           actual_price?: number | null
           category?: string | null
@@ -674,7 +688,7 @@ export type Database = {
         Returns: Json
       }
       ensure_wallet: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           total_balance: number
         }[]
