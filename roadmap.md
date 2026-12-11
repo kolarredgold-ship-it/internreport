@@ -1,6 +1,7 @@
 # Current tasks
 
 - [x] Implement report Razorpay checkout with the selected Internreport.in connection; real ₹499 checkout opens, saves its pending purchase, and reuses it on retry. Authorization, forged events, and 16 regression tests pass.
+- [x] Re-check payment on 2026-12-11: signed-in test customer opened the ₹499 dialog, Razorpay Checkout loaded in production mode, the purchase saved as pending with a live order, and status check correctly reported "not confirmed yet". No charge made.
 - [ ] Verify a completed real payment and its generation unlock: waits on the owner choosing to make a payment; no charge was made during checks.
 - [ ] Configure Razorpay webhook delivery: owner must copy razorpay-webhook URL from More → Database → Manage → Edge functions → Copy URL and add it in Razorpay Accounts & Settings → Webhooks, with payment.captured, payment.authorized, order.paid and no Secret. The site domain path does not forward functions; use the copied function URL. Test/live each need a webhook.
 - [x] Verify reported App.menuRef and NotFound.createRoot diagnostics: neither reference exists; code checks pass.
