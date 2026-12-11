@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { useAuth } from '@/hooks/useAuth';
@@ -33,6 +34,7 @@ interface InterviewResult {
 const AIMockInterview = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
 
   const [view, setView] = useState<ViewState>('select-mode');
@@ -59,24 +61,20 @@ const AIMockInterview = () => {
   const fetchQuestions = async (category: string, subcategory: string) => {
     setLoadingQuestions(true);
     try {
-      const { data, error } = await supabase
-        .from('question_bank')
-        .select('id, question, answer, difficulty')
-        .eq('category', category)
-        .eq('subcategory', subcategory)
-        .limit(20);
-
-      if (error) throw error;
-
-      if (data && data.length > 0) {
-        setQuestions(data);
-      } else {
-        const { data: aiData, error: aiError } = await supabase.functions.invoke('ai-mock-interview', {
-          body: { action: 'generate-questions', category, subcategory, userId: user?.id },
-        });
-        if (aiError) throw aiError;
-        setQuestions(aiData?.questions || []);
-      }
+      setQuestions([]);
+      const data = await queryClient.fetchQuery({
+        queryKey: ['practice-questions', user?.id, category, subcategory],
+        queryFn: async () => {
+          const { data, error } = await supabase.rpc('get_practice_questions', {
+            p_category: category,
+            p_subcategory: subcategory,
+          });
+          if (error) throw error;
+          return data;
+        },
+        retry: false,
+      });
+      setQuestions(Array.isArray(data) ? data as unknown as Question[] : []);
     } catch (error: any) {
       console.error('Fetch questions error:', error);
       toast({ title: 'Error', description: 'Failed to load questions.', variant: 'destructive' });

@@ -1,0 +1,7 @@
+# Project rules
+
+- Password recovery uses public forgot/reset routes and the existing auth client; it must not change profiles or accept ordinary sign-in sessions as recovery links.
+- Student flashcards use the bounded get_practice_questions function, not direct question-bank reads; empty topics never implicitly generate paid AI questions.
+- DeepSeek billing failures return a structured unavailable response; retries stop and failed or partial reports do not consume generation credits.
+- Report generation uses only DeepSeek, preserving the owner's provider restriction.
+- Generation failure rules have regression tests beside the helper, run with bun run test.

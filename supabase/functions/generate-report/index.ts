@@ -1,10 +1,8 @@
  import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
  import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  
- const corsHeaders = {
-   "Access-Control-Allow-Origin": "*",
-   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
- };
+ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+ import { checkProviderStatus, ProviderUnavailableError } from "./providerError.ts";
 
 const MIN_PAGES_COUNT = 3;
 const MAX_PAGES_COUNT = 50;
@@ -173,32 +171,10 @@ const getMaxPagesCount = (kind: string) => kind === 'thesis' ? THESIS_MAX_PAGES_
      const supabase = createClient(supabaseUrl, supabaseServiceKey);
  
      let newCount = 0;
-     if (!chapter) {
-       const { data: claimResult, error: claimError } = await supabase
-         .rpc('claim_generation_slot', { p_user_id: userId });
- 
-       if (claimError) {
-         console.error('Failed to claim generation slot:', claimError);
-         throw new Error('Failed to verify generation limit');
-       }
- 
-       if (!claimResult.success) {
-         return new Response(
-           JSON.stringify({ error: claimResult.error }),
-           { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-         );
-       }
- 
-       newCount = claimResult.generations_used;
-       console.log(`Generation slot claimed. User now has ${newCount} generations used.`);
-     } else {
-       console.log(`Generating Chapter ${chapter} - no generation slot claimed`);
-     }
- 
       const DEEPSEEK_API_KEY = Deno.env.get("DEEPSEEK_API_KEY");
       
       if (!DEEPSEEK_API_KEY) {
-        throw new Error("DeepSeek API key not configured");
+        throw new ProviderUnavailableError();
       }
  
      // Scale factor for thesis length. Internship/project cap at 50 pages; thesis can be 150-400.
@@ -992,6 +968,7 @@ Signature of Candidate: _______________`
         if (!response.ok) {
           const errorText = await response.text();
           console.error("DeepSeek API error:", response.status, errorText);
+          checkProviderStatus(response.status);
           throw new Error(`DeepSeek API error: ${response.status}`);
         }
  
@@ -1032,6 +1009,29 @@ Signature of Candidate: _______________`
        );
      }
  
+     if (!chapter) {
+       const { data: claimResult, error: claimError } = await supabase
+         .rpc('claim_generation_slot', { p_user_id: userId });
+ 
+       if (claimError) {
+         console.error('Failed to claim generation slot:', claimError);
+         throw new Error('Failed to verify generation limit');
+       }
+ 
+       if (!claimResult.success) {
+         return new Response(
+           JSON.stringify({ error: claimResult.error }),
+           { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+         );
+       }
+ 
+       newCount = claimResult.generations_used;
+       console.log(`Generation slot claimed. User now has ${newCount} generations used.`);
+     } else {
+       console.log(`Generating Chapter ${chapter} - no generation slot claimed`);
+     }
+ 
+
      const { data: report, error: reportError } = await supabase
        .from("reports")
        .insert({
@@ -1072,6 +1072,9 @@ Signature of Candidate: _______________`
      );
    } catch (error) {
      console.error("Generate report error:", error);
+     if (error instanceof ProviderUnavailableError) {
+       return new Response(JSON.stringify({ error: error.message, code: "DEEPSEEK_UNAVAILABLE" }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+     }
      return new Response(
        JSON.stringify({ error: error instanceof Error ? error.message : "Failed to generate report" }),
        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

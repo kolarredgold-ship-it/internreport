@@ -9,6 +9,7 @@ import { HelmetProvider } from "react-helmet-async";
 import SplashScreen from "@/components/SplashScreen";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
+import PasswordRecovery from "./pages/PasswordRecovery";
 import Dashboard from "./pages/Dashboard";
 import CreateReport from "./pages/CreateReport";
 import Generate from "./pages/Generate";
@@ -48,6 +49,8 @@ const App = () => {
                 <Route path="/" element={<Index />} />
                 <Route path="/home" element={<Index />} />
                 <Route path="/auth" element={<Auth />} />
+                <Route path="/forgot-password" element={<PasswordRecovery />} />
+                <Route path="/reset-password" element={<PasswordRecovery reset />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/create-report" element={<CreateReport />} />
                 <Route path="/generate" element={<GenerateChooser />} />

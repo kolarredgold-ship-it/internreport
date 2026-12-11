@@ -178,7 +178,7 @@ const Auth = () => {
         if (error) {
           toast({
             title: 'Sign in failed',
-            description: 'Invalid email or password. Please try again.',
+            description: 'Check your email and password, or select Forgot password to recover your account.',
             variant: 'destructive',
           });
         } else {
@@ -251,6 +251,8 @@ const Auth = () => {
                   <p className="text-sm text-destructive">{errors.password}</p>
                 )}
               </div>
+
+              {!isSignUp && <Link to="/forgot-password" className="block text-sm text-primary hover:underline text-right">Forgot password?</Link>}
 
               {isSignUp && (
                 <>

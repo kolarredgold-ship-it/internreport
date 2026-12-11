@@ -18,6 +18,7 @@ import { saveAs } from 'file-saver';
 import PaymentModal from '@/components/PaymentModal';
 import GenerateShortcuts from '@/components/GenerateShortcuts';
 import QualityGate from '@/components/QualityGate';
+import { getGenerationFailure, shouldConsumeGenerationCredit } from '@/lib/generationFailure';
 import { getReportKindTheme } from '@/lib/reportKindTheme';
 
 
@@ -226,6 +227,7 @@ const CreateReport = () => {
   const [stopRequested, setStopRequested] = useState(false);
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // Timer for AI thinking
   const [isApiCalling, setIsApiCalling] = useState(false); // Track when API is being called
+  const providerFailureRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const thinkingTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -620,6 +622,7 @@ const CreateReport = () => {
 
   // Generate a single chapter with retry logic and fallback to parts
   const generateChapter = async (chapterKey: string, retries = 2): Promise<string | null> => {
+    if (providerFailureRef.current) return null;
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
         console.log(`Generating chapter ${chapterKey}, attempt ${attempt}/${retries}`);
@@ -641,6 +644,8 @@ const CreateReport = () => {
         return data?.content || null;
       } catch (error: any) {
         setIsApiCalling(false); // Stop thinking timer on error
+        const unavailable = await getGenerationFailure(error);
+        if (unavailable) { providerFailureRef.current = unavailable; return null; }
         console.error(`Error generating chapter ${chapterKey} (attempt ${attempt}):`, error);
         
         // If this was the last attempt, try generating in parts
@@ -733,6 +738,7 @@ const CreateReport = () => {
     const contents: string[] = [];
 
     for (let partIdx = 0; partIdx < parts.length; partIdx++) {
+      if (providerFailureRef.current) break;
       const part = parts[partIdx];
       const partLabel = partLabels[part] || part;
       
@@ -778,6 +784,9 @@ const CreateReport = () => {
         await new Promise(resolve => setTimeout(resolve, 500));
       } catch (error: any) {
         console.error(`Error generating ${chapterKey} ${part}:`, error);
+        setIsApiCalling(false);
+        const unavailable = await getGenerationFailure(error);
+        if (unavailable) { providerFailureRef.current = unavailable; return null; }
         setAllGeneratedLines(prev => [...prev, { 
           chapter: chapterKey, 
           line: `   ⚠️ Failed: ${partLabel}` 
@@ -798,6 +807,7 @@ const CreateReport = () => {
     const chapter = getChapters(formData.internshipTitle, reportKind).find(c => c.key === chapterKey);
     if (!chapter) return;
 
+    providerFailureRef.current = null;
     setGenerating(true);
     setCurrentChapter(chapterKey);
     setGenerationPhase(`Retrying ${chapter.label}...`);
@@ -836,7 +846,7 @@ const CreateReport = () => {
       setAllGeneratedLines(prev => [...prev, { chapter: chapterKey, line: `⚠️ Still failed to generate ${chapter.label}` }]);
       toast({
         title: 'Generation failed',
-        description: `${chapter.label} could not be generated.`,
+        description: providerFailureRef.current || `${chapter.label} could not be generated.`,
         variant: 'destructive',
       });
     }
@@ -860,6 +870,7 @@ const CreateReport = () => {
 
     if (!validateForm()) return;
 
+    providerFailureRef.current = null;
     setGenerating(true);
     setFailedChapters([]);
     setCurrentLine('');
@@ -1048,6 +1059,10 @@ const CreateReport = () => {
       }
 
       setActiveChapters([]);
+      if (providerFailureRef.current) {
+        failed.push(...chaptersToGenerate.slice(batchStart + BATCH_SIZE).map(ch => ch.key));
+        break;
+      }
 
       // Small delay between batches to avoid rate limiting
       if (batchStart + BATCH_SIZE < chaptersToGenerate.length) {
@@ -1079,7 +1094,10 @@ const CreateReport = () => {
     }
 
     // Update generations count
-    if (Object.keys(newContent).length > 0 && !resumingReport) {
+    if (!resumingReport && shouldConsumeGenerationCredit(
+      availableChapters.filter(ch => newContent[ch.key]).length, availableChapters.length,
+      failed.length, stopRequested, Boolean(providerFailureRef.current)
+    )) {
       try {
         const { data: profileData } = await supabase
           .from('profiles')
@@ -1100,7 +1118,9 @@ const CreateReport = () => {
     }
 
     // Play sound notification when complete
-    if (failed.length === 0 && !stopRequested) {
+    if (providerFailureRef.current) {
+      toast({ title: "Generation temporarily unavailable", description: providerFailureRef.current, variant: "destructive" });
+    } else if (failed.length === 0 && !stopRequested) {
       playCompletionSound();
       toast({
         title: '🎉 Report generated successfully!',
@@ -1131,6 +1151,7 @@ const CreateReport = () => {
   const handleRetryFailed = async () => {
     if (failedChapters.length === 0) return;
 
+    providerFailureRef.current = null;
     setGenerating(true);
     const stillFailed: string[] = [];
 
@@ -1156,6 +1177,10 @@ const CreateReport = () => {
         stillFailed.push(chapterKey);
       }
 
+      if (providerFailureRef.current) {
+        stillFailed.push(...failedChapters.slice(i + 1));
+        break;
+      }
       if (i < failedChapters.length - 1) {
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
@@ -1187,7 +1212,7 @@ const CreateReport = () => {
     } else {
       toast({
         title: 'Some chapters still failed',
-        description: `${stillFailed.length} chapter(s) could not be generated.`,
+        description: providerFailureRef.current || `${stillFailed.length} chapter(s) could not be generated.`,
         variant: 'destructive',
       });
     }
