@@ -15,6 +15,13 @@
       "when": 1796986106278,
       "tag": "0001_real_report_razorpay_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796987843507,
+      "tag": "0002_protect_razorpay_payment_verification",
+      "breakpoints": true
     }
   ]
 }

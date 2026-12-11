@@ -8,4 +8,4 @@
 
 - Report Razorpay checkout uses server-owned prices, ownership-checked purchases, and authenticated provider reads; client callbacks and webhook payloads never prove payment.
 - Verified Razorpay topup rows grant the existing generation allowance once; do not separately increment credits during confirmation.
-- Shared Razorpay server logic stays under functions/_shared; manual marketplace and dashboard payments remain separate.
+- Shared Razorpay server logic stays under functions/_shared; report and dashboard top-ups use the same verified checkout, while manual marketplace payments remain separate.

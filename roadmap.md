@@ -1,5 +1,7 @@
 # Current tasks
 
+- [x] Connect dashboard ₹499 top-ups to verified Razorpay checkout: signed-in test created a pending top-up, live checkout opened, and unpaid status stayed locked; admin manual review is blocked in the UI and database policy. 18 tests and TypeScript checks pass; no charge made.
+
 - [x] Implement report Razorpay checkout with the selected Internreport.in connection; real ₹499 checkout opens, saves its pending purchase, and reuses it on retry. Authorization, forged events, and 16 regression tests pass.
 - [x] Re-check payment on 2026-12-11: signed-in test customer opened the ₹499 dialog, Razorpay Checkout loaded in production mode, the purchase saved as pending with a live order, and status check correctly reported "not confirmed yet". No charge made.
 - [ ] Verify a completed real payment and its generation unlock: waits on the owner choosing to make a payment; no charge was made during checks.

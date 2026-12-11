@@ -49,6 +49,7 @@ import UserDetailsTable from '@/components/admin/UserDetailsTable';
 import UserDetailsDialog from '@/components/admin/UserDetailsDialog';
 import AdminProducts from '@/components/admin/AdminProducts';
 import AdminQuestions from '@/components/admin/AdminQuestions';
+import { canManuallyReviewPayment } from '@/lib/paymentReview';
 
 interface Payment {
   id: string;
@@ -57,6 +58,7 @@ interface Payment {
   amount: number;
   status: string;
   payment_type: string;
+  checkout_provider: string | null;
   transaction_number: string | null;
   payer_name: string | null;
   payer_mobile: string | null;
@@ -553,6 +555,9 @@ const Admin = () => {
       // First get the payment details to check payment type and user
       const payment = payments.find(p => p.id === paymentId);
       if (!payment) throw new Error('Payment not found');
+      if (!canManuallyReviewPayment(payment)) {
+        throw new Error('Razorpay payments are verified automatically from the provider status.');
+      }
 
       const { error } = await supabase
         .from('payments')
@@ -631,6 +636,12 @@ const Admin = () => {
   const handleReject = async (paymentId: string) => {
     setProcessing(paymentId);
     try {
+      const payment = payments.find(p => p.id === paymentId);
+      if (!payment) throw new Error('Payment not found');
+      if (!canManuallyReviewPayment(payment)) {
+        throw new Error('Razorpay payments are managed automatically from the provider status.');
+      }
+
       const { error } = await supabase
         .from('payments')
         .update({ 
@@ -950,7 +961,10 @@ const Admin = () => {
                                 >
                                   <Eye className="w-4 h-4" />
                                 </Button>
-                                {payment.status === 'pending' && (
+                                {payment.status === 'pending' && !canManuallyReviewPayment(payment) && (
+                                  <Badge variant="outline">Razorpay automatic</Badge>
+                                )}
+                                {payment.status === 'pending' && canManuallyReviewPayment(payment) && (
                                   <>
                                     <Button
                                       variant="default"
@@ -1202,7 +1216,12 @@ const Admin = () => {
                 </div>
               )}
 
-              {selectedPayment.status === 'pending' && (
+              {selectedPayment.status === 'pending' && !canManuallyReviewPayment(selectedPayment) && (
+                <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+                  Razorpay verifies this payment automatically. Manual approval and rejection are disabled.
+                </p>
+              )}
+              {selectedPayment.status === 'pending' && canManuallyReviewPayment(selectedPayment) && (
                 <div className="flex gap-3 pt-4">
                   <Button
                     className="flex-1"

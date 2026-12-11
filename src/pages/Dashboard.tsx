@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import ReferButton from '@/components/ReferButton';
-import PaymentModal from '@/components/PaymentModal';
+import RazorpayReportPayment from '@/components/RazorpayReportPayment';
+import { paymentRequest } from '@/lib/razorpayCheckout';
 
 interface Profile {
   generations_used: number;
@@ -47,8 +48,10 @@ const Dashboard = () => {
   const [accountStatus, setAccountStatus] = useState<AccountStatus>({ isActive: false, label: 'Inactive - Payment Pending' });
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [verifiedTopups, setVerifiedTopups] = useState(0);
-  const [hasPendingTopup, setHasPendingTopup] = useState(false);
+  const [pendingTopupProvider, setPendingTopupProvider] = useState<'razorpay' | 'manual' | null>(null);
   const [showTopupModal, setShowTopupModal] = useState(false);
+  const hasPendingTopup = pendingTopupProvider !== null;
+  const hasPendingRazorpayTopup = pendingTopupProvider === 'razorpay';
 
 
   useEffect(() => {
@@ -63,6 +66,9 @@ const Dashboard = () => {
       checkAdminStatus();
       checkAccountStatus();
       fetchWallet();
+      void paymentRequest({ action: 'reconcile' })
+        .then(() => checkAccountStatus())
+        .catch((error) => console.error('Error reconciling Razorpay top-ups:', error));
     }
   }, [user]);
 
@@ -140,19 +146,23 @@ const Dashboard = () => {
       setVerifiedTopups(topupCount);
 
       if (data && data.length > 0) {
+        setPendingTopupProvider(null);
         setAccountStatus({ isActive: true, label: 'Active' });
       } else {
         const { data: pendingData } = await supabase
           .from('payments')
-          .select('id, status, payment_type')
+          .select('id, status, payment_type, checkout_provider')
           .eq('user_id', user?.id)
           .eq('status', 'pending');
 
-        const pendingTopup = (pendingData || []).some((p: any) => p.payment_type === 'topup');
-        setHasPendingTopup(pendingTopup);
+        const pendingTopup = (pendingData || []).find((p: any) => p.payment_type === 'topup');
+        setPendingTopupProvider(pendingTopup ? (pendingTopup.checkout_provider === 'razorpay' ? 'razorpay' : 'manual') : null);
 
         if (pendingData && pendingData.length > 0) {
-          setAccountStatus({ isActive: false, label: 'Payment Under Review' });
+          setAccountStatus({
+            isActive: false,
+            label: pendingTopup?.checkout_provider === 'razorpay' ? 'Payment Confirmation Pending' : 'Payment Under Review',
+          });
         } else {
           setAccountStatus({ isActive: false, label: 'Inactive - Free Trial (Till Chapter 4)' });
         }
@@ -289,8 +299,10 @@ const Dashboard = () => {
                       {needsTopUp ? 'Generation Limit Reached' : 'Need More Reports?'}
                     </h3>
                     <p className="text-muted-foreground text-sm">
-                      {hasPendingTopup
-                        ? 'Your top-up payment is under review. Once approved, you can generate 3 more reports.'
+                      {hasPendingRazorpayTopup
+                        ? 'Your Razorpay payment is not confirmed yet. Check its status; 3 more reports unlock automatically after verification.'
+                        : hasPendingTopup
+                        ? 'Your manual top-up payment is under review. Once approved, you can generate 3 more reports.'
                         : needsTopUp
                         ? "You've used all your generations. Top up ₹499 to get 3 more reports."
                         : `You have ${remainingGenerations} generation${remainingGenerations === 1 ? '' : 's'} left. Top up ₹499 anytime to get 3 more.`}
@@ -300,10 +312,10 @@ const Dashboard = () => {
                 <Button
                   variant="gradient"
                   onClick={() => setShowTopupModal(true)}
-                  disabled={hasPendingTopup}
+                  disabled={hasPendingTopup && !hasPendingRazorpayTopup}
                   className="w-full sm:w-auto whitespace-nowrap"
                 >
-                  {hasPendingTopup ? 'Awaiting Approval' : 'Top Up ₹499'}
+                  {hasPendingRazorpayTopup ? 'Check Payment Status' : hasPendingTopup ? 'Awaiting Approval' : 'Top Up ₹499'}
                 </Button>
               </div>
             </CardContent>
@@ -382,15 +394,18 @@ const Dashboard = () => {
       </main>
 
       {user && (
-        <PaymentModal
+        <RazorpayReportPayment
           isOpen={showTopupModal}
           onClose={() => setShowTopupModal(false)}
-          amount={499}
-          userId={user.id}
-          paymentType="topup"
+          reportId={null}
           onSuccess={() => {
-            checkAccountStatus();
-            fetchProfile();
+            setShowTopupModal(false);
+            toast({
+              title: 'Payment verified!',
+              description: 'Your top-up is saved. Three report generations are now available.',
+            });
+            void checkAccountStatus();
+            void fetchProfile();
           }}
         />
       )}
