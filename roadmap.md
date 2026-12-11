@@ -1,5 +1,6 @@
 # Current tasks
 
+- [ ] Link SMARTLIO and implement verified Razorpay payments: waits on its owner granting the project owner Can use access; no replacement connection permitted.
 - [x] Verify reported App.menuRef and NotFound.createRoot diagnostics: neither reference exists; code checks pass.
 - [x] Handle DeepSeek insufficient balance gracefully, stop retries, and preserve credits on failed/partial generation; regression tests pass and function deployed.
 - [x] Restore public password recovery while keeping existing profiles; browser and authorization tests pass.
