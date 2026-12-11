@@ -1,5 +1,8 @@
 # Current tasks
 
+- [x] Verify dashboard top-up balance: actual paid account shows three purchased and two remaining; refresh recovers a simulated stale pending response, and Start Creating is enabled.
+- [x] Restore one credit for smartliocx's extra legacy free report as approved; used counter corrected from three to two, keeping the post-payment report charged.
+
 - [x] Exclude Chapter IV and Bibliography from free generation and downloads for internship, project, and thesis; all three forms show only Front Matter and Chapters I-III, six direct locked-chapter requests returned 403, and 21 tests plus TypeScript checks pass.
 - [x] Verify the reported NotFound.tsx argument-count diagnostic: current code and TypeScript check are clean, and the 404 page renders in the browser.
 
@@ -7,7 +10,7 @@
 
 - [x] Implement report Razorpay checkout with the selected Internreport.in connection; real ₹499 checkout opens, saves its pending purchase, and reuses it on retry. Authorization, forged events, and 16 regression tests pass.
 - [x] Re-check payment on 2026-12-11: signed-in test customer opened the ₹499 dialog, Razorpay Checkout loaded in production mode, the purchase saved as pending with a live order, and status check correctly reported "not confirmed yet". No charge made.
-- [ ] Verify a completed real payment and its generation unlock: waits on the owner choosing to make a payment; no charge was made during checks.
+- [x] Verify a completed real payment: smartliocx top-up order is paid for ₹499 in Razorpay and saved as verified; a subsequent project report consumed one server-owned credit.
 - [ ] Configure Razorpay webhook delivery: owner must copy razorpay-webhook URL from More → Database → Manage → Edge functions → Copy URL and add it in Razorpay Accounts & Settings → Webhooks, with payment.captured, payment.authorized, order.paid and no Secret. The site domain path does not forward functions; use the copied function URL. Test/live each need a webhook.
 - [x] Verify reported App.menuRef and NotFound.createRoot diagnostics: neither reference exists; code checks pass.
 - [x] Handle DeepSeek insufficient balance gracefully, stop retries, and preserve credits on failed/partial generation; regression tests pass and function deployed.
