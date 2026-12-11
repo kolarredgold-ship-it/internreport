@@ -192,9 +192,11 @@ export type Database = {
       payments: {
         Row: {
           amount: number
+          checkout_provider: string | null
           created_at: string
           currency: string | null
           id: string
+          order_creation_started_at: string | null
           payer_email: string | null
           payer_mobile: string | null
           payer_name: string | null
@@ -214,9 +216,11 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount: number
+          checkout_provider?: string | null
           created_at?: string
           currency?: string | null
           id?: string
+          order_creation_started_at?: string | null
           payer_email?: string | null
           payer_mobile?: string | null
           payer_name?: string | null
@@ -235,9 +239,11 @@ export type Database = {
         }
         Update: {
           amount?: number
+          checkout_provider?: string | null
           created_at?: string
           currency?: string | null
           id?: string
+          order_creation_started_at?: string | null
           payer_email?: string | null
           payer_mobile?: string | null
           payer_name?: string | null
@@ -404,6 +410,28 @@ export type Database = {
           referrer_mobile?: string
           referrer_user_id?: string | null
           status?: string
+        }
+        Relationships: []
+      }
+      report_payment_plans: {
+        Row: {
+          amount_paise: number
+          code: string
+          currency: string
+          generations: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount_paise: number
+          code: string
+          currency?: string
+          generations: number
+        }
+        Update: {
+          amount_paise?: number
+          code?: string
+          currency?: string
+          generations?: number
         }
         Relationships: []
       }
@@ -715,6 +743,38 @@ export type Database = {
       request_withdrawal: {
         Args: { p_amount: number; p_upi_id: string; p_user_id: string }
         Returns: Json
+      }
+      reserve_report_checkout: {
+        Args: { p_report_id?: string; p_user_id: string }
+        Returns: {
+          amount: number
+          checkout_provider: string | null
+          created_at: string
+          currency: string | null
+          id: string
+          order_creation_started_at: string | null
+          payer_email: string | null
+          payer_mobile: string | null
+          payer_name: string | null
+          payment_type: string
+          product_id: string | null
+          razorpay_order_id: string | null
+          razorpay_payment_id: string | null
+          report_id: string | null
+          screenshot_url: string | null
+          status: string
+          transaction_number: string | null
+          updated_at: string
+          user_id: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
     }
     Enums: {

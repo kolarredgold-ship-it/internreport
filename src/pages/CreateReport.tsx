@@ -15,7 +15,8 @@ import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, ImageRun, Header, Footer, PageNumber, Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType } from 'docx';
 import { saveAs } from 'file-saver';
-import PaymentModal from '@/components/PaymentModal';
+import RazorpayReportPayment from '@/components/RazorpayReportPayment';
+import { paymentRequest } from '@/lib/razorpayCheckout';
 import GenerateShortcuts from '@/components/GenerateShortcuts';
 import QualityGate from '@/components/QualityGate';
 import { getGenerationFailure, shouldConsumeGenerationCredit } from '@/lib/generationFailure';
@@ -466,6 +467,8 @@ const CreateReport = () => {
   const checkUserStatus = async () => {
     setCheckingStatus(true);
     try {
+      // Recover UPI payments whose customers did not return to checkout.
+      await paymentRequest({ action: 'reconcile' }).catch(error => console.error('Payment reconciliation:', error.message));
       // Check if user is admin - admins get unlimited generations
       const { data: isAdminData } = await supabase
         .rpc('has_role', { _user_id: user?.id, _role: 'admin' });
@@ -612,11 +615,12 @@ const CreateReport = () => {
   };
 
   const handlePaymentSuccess = () => {
-    setPaymentStatus('pending');
+    setPaymentStatus('verified');
+    void checkUserStatus();
     setShowPaymentModal(false);
     toast({
-      title: 'Payment submitted!',
-      description: 'Your payment is under review. Report will be generated after verification.',
+      title: 'Payment verified!',
+      description: 'Your purchase is saved. Three report generations are available.',
     });
   };
 
@@ -2291,7 +2295,7 @@ const CreateReport = () => {
                     </div>
                     <h3 className="font-semibold text-lg mb-1">Payment Under Review</h3>
                     <p className="text-muted-foreground text-sm">
-                      Your payment has been submitted and is being verified. Once approved, you can generate reports.
+                      A payment is pending. Check its status or pay securely with Razorpay to unlock report generations.
                       This usually takes less than 24 hours.
                     </p>
                   </div>
@@ -2419,6 +2423,12 @@ const CreateReport = () => {
                     </Button>
                   </div>
                 )}
+                {canGenerate && !generating && (
+                  <Button type="button" variant="outline" className="w-full" onClick={handleTopupPayment}>
+                    <CreditCard className="w-4 h-4" />
+                    Buy 3 report generations — ₹499
+                  </Button>
+                )}
               </form>
             </CardContent>
           </Card>
@@ -2426,13 +2436,10 @@ const CreateReport = () => {
       </main>
 
       {/* Payment Modal */}
-      <PaymentModal
+      <RazorpayReportPayment
         isOpen={showPaymentModal}
         onClose={() => setShowPaymentModal(false)}
-        amount={needsTopup ? 499 : calculatePrice()}
         reportId={pendingReportId}
-        userId={user?.id || ''}
-        paymentType={needsTopup ? 'topup' : 'report'}
         onSuccess={handlePaymentSuccess}
       />
     </div>

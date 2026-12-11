@@ -5,3 +5,7 @@
 - DeepSeek billing failures return a structured unavailable response; retries stop and failed or partial reports do not consume generation credits.
 - Report generation uses only DeepSeek, preserving the owner's provider restriction.
 - Generation failure rules have regression tests beside the helper, run with bun run test.
+
+- Report Razorpay checkout uses server-owned prices, ownership-checked purchases, and authenticated provider reads; client callbacks and webhook payloads never prove payment.
+- Verified Razorpay topup rows grant the existing generation allowance once; do not separately increment credits during confirmation.
+- Shared Razorpay server logic stays under functions/_shared; manual marketplace and dashboard payments remain separate.
