@@ -1,5 +1,8 @@
 # Current tasks
 
+- [x] Exclude Chapter IV and Bibliography from free generation and downloads for internship, project, and thesis; all three forms show only Front Matter and Chapters I-III, six direct locked-chapter requests returned 403, and 21 tests plus TypeScript checks pass.
+- [x] Verify the reported NotFound.tsx argument-count diagnostic: current code and TypeScript check are clean, and the 404 page renders in the browser.
+
 - [x] Connect dashboard ₹499 top-ups to verified Razorpay checkout: signed-in test created a pending top-up, live checkout opened, and unpaid status stayed locked; admin manual review is blocked in the UI and database policy. 18 tests and TypeScript checks pass; no charge made.
 
 - [x] Implement report Razorpay checkout with the selected Internreport.in connection; real ₹499 checkout opens, saves its pending purchase, and reuses it on retry. Authorization, forged events, and 16 regression tests pass.

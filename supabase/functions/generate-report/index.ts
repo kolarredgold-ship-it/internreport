@@ -3,6 +3,7 @@
  
  import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
  import { checkProviderStatus, ProviderUnavailableError } from "./providerError.ts";
+ import { canGenerateChapter } from "../_shared/reportAccess.ts";
 
 const MIN_PAGES_COUNT = 3;
 const MAX_PAGES_COUNT = 50;
@@ -169,6 +170,20 @@ const getMaxPagesCount = (kind: string) => kind === 'thesis' ? THESIS_MAX_PAGES_
      // ========== BUSINESS LOGIC ==========
      const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
      const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+     const [{ data: isAdmin, error: adminError }, { data: verifiedPayment, error: paymentError }] = await Promise.all([
+       supabase.rpc('has_role', { _user_id: userId, _role: 'admin' }),
+       supabase.from('payments').select('id').eq('user_id', userId).eq('status', 'verified').limit(1).maybeSingle(),
+     ]);
+     if (adminError || paymentError) throw new Error('Failed to verify report access');
+     const hasFullReportAccess = Boolean(isAdmin || verifiedPayment);
+
+     if (!canGenerateChapter(chapter, hasFullReportAccess)) {
+       return new Response(
+         JSON.stringify({ error: 'Chapter IV and Bibliography require a verified ₹499 top-up. Free reports include Front Matter and Chapters I-III only.' }),
+         { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+       );
+     }
  
      let newCount = 0;
       const DEEPSEEK_API_KEY = Deno.env.get("DEEPSEEK_API_KEY");
@@ -203,6 +218,7 @@ const getMaxPagesCount = (kind: string) => kind === 'thesis' ? THESIS_MAX_PAGES_
   Target: ${pagesCount} pages total (MAXIMUM ${maxPagesLabel} overall)
 
 GLOBAL FORMATTING REQUIREMENTS (apply to ALL content you generate):
+- ${hasFullReportAccess ? 'Include the complete report structure and all required chapters.' : 'FREE TRIAL: Chapter IV and Bibliography are excluded. Do not list, preview, or generate them in the front matter, table of contents, or any other section; end the main report content after Chapter III. A verified ₹499 top-up is required for the full report.'}
 - Explain every concept in DEPTH. Mix DETAILED PARAGRAPHS with BULLET POINTS in every section — first 1-2 explanatory paragraphs, then a bulleted list of key points/features/steps, then optionally a closing paragraph. Never use only paragraphs or only bullets.
 - Use a clear heading hierarchy: # for H1 (chapter title), ## for H2 (main sections), ### for H3 (sub-sections), #### for H4 (sub-sub-points). All headings will render at 14pt; body content at 12pt.
 - ${isThesis ? `This is a THESIS. Scale depth and length to reach approximately ${pagesCount} pages. Use the expanded word-count targets provided in each section prompt.` : 'Keep the overall report within a 50-page limit; be detailed but not redundant.'}
@@ -268,7 +284,7 @@ CHAPTER III: EXPERIENTIAL LEARNING
    Daily Activities and Tasks
    Skills and Knowledge Acquired
    Challenges Faced
-
+${hasFullReportAccess ? `
 CHAPTER IV: INTERNSHIP OUTCOMES AND CONCLUSION
    Outcomes of Internship
    Findings
@@ -279,7 +295,7 @@ CHAPTER IV: INTERNSHIP OUTCOMES AND CONCLUSION
 
 BIBLIOGRAPHY
 
-ANNEXURES)
+ANNEXURES` : ''})
  
  # LIST OF FIGURES
  (Placeholder list)
@@ -600,6 +616,7 @@ THIS IS A ${docLabel}. It is NOT an internship report.
 - Write as an academic ${isThesis ? 'research thesis' : 'project study'} on "${title}".
 
 GLOBAL FORMATTING REQUIREMENTS:
+- ${hasFullReportAccess ? 'Include the complete report structure and all required chapters.' : 'FREE TRIAL: Chapter IV, Chapter V, Bibliography, and Annexures are excluded. Do not list, preview, or generate them in the front matter, table of contents, or any other section; end the main report content after Chapter III. A verified ₹499 top-up is required for the full report.'}
 - Explain every concept in DEPTH: 1-2 detailed paragraphs, then bullet points, then a closing paragraph.
 - Heading hierarchy: # H1 (chapter title), ## H2, ### H3, #### H4.
 - Add at least one relevant Markdown table per chapter.
@@ -633,10 +650,10 @@ GLOBAL FORMATTING REQUIREMENTS:
 CHAPTER I: INTRODUCTION
 CHAPTER II: REVIEW OF LITERATURE
 CHAPTER III: RESEARCH METHODOLOGY
-CHAPTER IV: DATA ANALYSIS AND INTERPRETATION
+${hasFullReportAccess ? `CHAPTER IV: DATA ANALYSIS AND INTERPRETATION
 CHAPTER V: FINDINGS, SUGGESTIONS AND CONCLUSION
 BIBLIOGRAPHY
-ANNEXURES)
+ANNEXURES` : ''})
 
 # LIST OF FIGURES
 # LIST OF TABLES
@@ -664,10 +681,10 @@ ANNEXURES)
 CHAPTER I: INTRODUCTION
 CHAPTER II: PROFILE / THEORETICAL BACKGROUND
 CHAPTER III: RESEARCH DESIGN AND METHODOLOGY
-CHAPTER IV: DATA ANALYSIS AND INTERPRETATION
+${hasFullReportAccess ? `CHAPTER IV: DATA ANALYSIS AND INTERPRETATION
 CHAPTER V: FINDINGS, SUGGESTIONS AND CONCLUSION
 BIBLIOGRAPHY
-ANNEXURES)
+ANNEXURES` : ''})
 
 # LIST OF FIGURES
 # LIST OF TABLES

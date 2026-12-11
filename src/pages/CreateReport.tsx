@@ -21,6 +21,7 @@ import GenerateShortcuts from '@/components/GenerateShortcuts';
 import QualityGate from '@/components/QualityGate';
 import { getGenerationFailure, shouldConsumeGenerationCredit } from '@/lib/generationFailure';
 import { getReportKindTheme } from '@/lib/reportKindTheme';
+import { canGenerateChapter, getAccessibleChapters } from '../../supabase/functions/_shared/reportAccess';
 
 
 
@@ -422,8 +423,8 @@ const CreateReport = () => {
   // Calculate estimated time remaining (accounts for parallel generation)
   const updateEstimatedTime = (completedChaptersCount: number) => {
     const BATCH_SIZE = parallelGeneration ? 3 : 1;
-    const totalChapters = getChapters(formData.internshipTitle, reportKind).length;
-    const remainingChapters = totalChapters - completedChaptersCount;
+    const totalChapters = requiredChapters.length;
+    const remainingChapters = Math.max(0, totalChapters - completedChaptersCount);
     const remainingBatches = Math.ceil(remainingChapters / BATCH_SIZE);
     
     if (chapterTimes.length === 0) {
@@ -449,8 +450,10 @@ const CreateReport = () => {
   const completedChapters = Object.keys(chapterContent).filter(k => chapterContent[k]);
   const hasAnyContent = completedChapters.length > 0;
   const allChapters = getChapters(formData.internshipTitle, reportKind);
-  const requiredChapters = hasApprovedPayment ? allChapters : allChapters.filter(ch => ch.key !== '5');
-  const hasAllContent = requiredChapters.every(ch => chapterContent[ch.key]);
+  const requiredChapters = getAccessibleChapters(allChapters, hasApprovedPayment);
+  const completedRequiredChapters = requiredChapters.filter(ch => chapterContent[ch.key]);
+  const remainingRequiredChapters = requiredChapters.filter(ch => !chapterContent[ch.key]);
+  const hasAllContent = remainingRequiredChapters.length === 0;
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -810,6 +813,14 @@ const CreateReport = () => {
   const handleRetrySingleChapter = async (chapterKey: string) => {
     const chapter = getChapters(formData.internshipTitle, reportKind).find(c => c.key === chapterKey);
     if (!chapter) return;
+    if (!canGenerateChapter(chapterKey, hasApprovedPayment)) {
+      toast({
+        title: 'Full report access required',
+        description: 'Chapter IV and Bibliography require a verified ₹499 top-up.',
+        variant: 'destructive',
+      });
+      return;
+    }
 
     providerFailureRef.current = null;
     setGenerating(true);
@@ -940,22 +951,20 @@ const CreateReport = () => {
     // Find chapters to generate (skip already completed ones if resuming)
     const CHAPTERS = getChapters(formData.internshipTitle, reportKind);
     
-    // Free users (no verified payment) only get up to Chapter 4 (no Bibliography)
+    // Free users get Front Matter and Chapters I-III; paid/admin users get the full report.
     const isFreeGeneration = !hasApprovedPayment;
-    const availableChapters = isFreeGeneration 
-      ? CHAPTERS.filter(ch => ch.key !== '5') // Exclude Bibliography for free users
-      : CHAPTERS;
+    const availableChapters = getAccessibleChapters(CHAPTERS, hasApprovedPayment);
     
     const chaptersToGenerate = resumingReport 
       ? availableChapters.filter(ch => !chapterContent[ch.key])
       : availableChapters;
     
     if (isFreeGeneration) {
-      setAllGeneratedLines(prev => [...prev, { chapter: 'system', line: `\n📋 Free trial: Generating up to Chapter 4. Top up ₹499 for full reports with Bibliography.\n` }]);
+      setAllGeneratedLines(prev => [...prev, { chapter: 'system', line: `\n📋 Free trial: Generating Front Matter and Chapters I-III only. Chapter IV and Bibliography require a verified ₹499 top-up.\n` }]);
     }
     
     if (resumingReport) {
-      setAllGeneratedLines(prev => [...prev, { chapter: 'system', line: `\n🔄 Resuming generation... (${CHAPTERS.length - chaptersToGenerate.length}/${CHAPTERS.length} already done)\n` }]);
+      setAllGeneratedLines(prev => [...prev, { chapter: 'system', line: `\n🔄 Resuming generation... (${availableChapters.length - chaptersToGenerate.length}/${availableChapters.length} already done)\n` }]);
     }
 
     // Parallel generation: process chapters in batches of 3 for speed
@@ -983,8 +992,8 @@ const CreateReport = () => {
       setCurrentChapter(batchKeys.join(', '));
       
       const overallProgress = resumingReport 
-        ? Math.round(((CHAPTERS.length - chaptersToGenerate.length + batchStart) / CHAPTERS.length) * 100)
-        : Math.round((batchStart / CHAPTERS.length) * 100);
+        ? Math.round(((availableChapters.length - chaptersToGenerate.length + batchStart) / availableChapters.length) * 100)
+        : Math.round((batchStart / availableChapters.length) * 100);
       setGenerationProgress(overallProgress);
       
       if (parallelGeneration && batch.length > 1) {
@@ -1135,11 +1144,11 @@ const CreateReport = () => {
         title: 'Generation stopped',
         description: 'Your progress has been saved. You can resume later.',
       });
-    } else if (failed.length < getChapters(formData.internshipTitle, reportKind).length) {
+    } else if (failed.length < availableChapters.length) {
       playCompletionSound();
       toast({
         title: 'Report partially generated',
-        description: `${getChapters(formData.internshipTitle, reportKind).length - failed.length} of ${getChapters(formData.internshipTitle, reportKind).length} chapters generated. You can retry failed chapters.`,
+        description: `${availableChapters.length - failed.length} of ${availableChapters.length} available chapters generated. You can retry failed chapters.`,
         variant: 'destructive',
       });
     } else {
@@ -1288,7 +1297,7 @@ const CreateReport = () => {
     const imageResults = (await Promise.all(imagePromises)).filter(Boolean) as { buffer: ArrayBuffer; type: 'png' | 'jpg' }[];
 
     // Merge all chapters in order and clean up asterisks
-    const orderedContent = getChapters(formData.internshipTitle, reportKind)
+    const orderedContent = requiredChapters
       .map(ch => chapterContent[ch.key] ? cleanContent(chapterContent[ch.key]!) : null)
       .filter(Boolean)
       .join('\n\n---\n\n');
@@ -1797,14 +1806,14 @@ const CreateReport = () => {
               <CardDescription>
                 {hasAllContent 
                   ? `All ${kindTheme.unitPlural} generated! Download your complete ${kindTheme.label.toLowerCase()}.`
-                  : `${completedChapters.length} of ${getChapters(formData.internshipTitle, reportKind).length} ${kindTheme.unitPlural} generated. ${kindTheme.progressHint}`}
+                  : `${completedRequiredChapters.length} of ${requiredChapters.length} available ${kindTheme.unitPlural} generated. ${kindTheme.progressHint}`}
               </CardDescription>
             </CardHeader>
 
             <CardContent className="space-y-4">
               {/* Chapter Generation Grid - Individual Buttons */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {getChapters(formData.internshipTitle, reportKind).map(chapter => {
+                {requiredChapters.map(chapter => {
                   const isCompleted = !!chapterContent[chapter.key];
                   const isCurrent = currentChapter === chapter.key;
                   const isFailed = failedChapters.includes(chapter.key);
@@ -1864,6 +1873,11 @@ const CreateReport = () => {
                   );
                 })}
               </div>
+              {!hasApprovedPayment && (
+                <p className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+                  Chapter IV and Bibliography are excluded in the free trial. Top up ₹499 for the full report.
+                </p>
+              )}
 
               {/* Generate All Button */}
               {!hasAllContent && !generating && (
@@ -1873,15 +1887,15 @@ const CreateReport = () => {
                     size="lg"
                     className="w-full"
                     onClick={() => {
-                      setResumingReport(completedChapters.length > 0);
+                      setResumingReport(completedRequiredChapters.length > 0);
                       handleGenerateReport();
                     }}
                     disabled={generating}
                   >
                     <Sparkles className="w-5 h-5" />
-                    {completedChapters.length > 0 
-                      ? `Generate All Remaining (${getChapters(formData.internshipTitle, reportKind).length - completedChapters.length} chapters)`
-                      : `Generate All Chapters (${getChapters(formData.internshipTitle, reportKind).length} chapters)`
+                    {completedRequiredChapters.length > 0
+                      ? `Generate All Remaining (${remainingRequiredChapters.length} chapters)`
+                      : `Generate All Chapters (${requiredChapters.length} chapters)`
                     }
                   </Button>
                   <p className="text-xs text-center text-muted-foreground mt-2">
@@ -2069,7 +2083,7 @@ const CreateReport = () => {
               {hasAnyContent && !hasAllContent && !generating && (
                 <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-center">
                   <p className="text-sm text-amber-700 dark:text-amber-400">
-                    ⚠️ {completedChapters.length}/{getChapters(formData.internshipTitle, reportKind).length} chapters generated. 
+                    ⚠️ {completedRequiredChapters.length}/{requiredChapters.length} available chapters generated.
                     Complete all chapters to download the report.
                   </p>
                 </div>
@@ -2305,7 +2319,7 @@ const CreateReport = () => {
                       <CheckCircle2 className={`w-5 h-5 ${hasApprovedPayment ? 'text-emerald-600' : 'text-blue-600'}`} />
                       <div>
                         <p className={`font-semibold ${hasApprovedPayment ? 'text-emerald-700 dark:text-emerald-300' : 'text-blue-700 dark:text-blue-300'}`}>
-                          {hasApprovedPayment ? 'Ready to Generate' : 'Free Trial - 1 Report (Till Chapter 4)'}
+                          {hasApprovedPayment ? 'Ready to Generate' : 'Free Trial - 1 Report (Till Chapter 3)'}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {hasApprovedPayment ? `${generationsUsed} generations used` : 'No payment needed for your first report'}
@@ -2317,13 +2331,13 @@ const CreateReport = () => {
                         📋 Your report will include:
                       </p>
                       <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground">
-                        {(hasApprovedPayment ? getChapters(formData.internshipTitle, reportKind) : getChapters(formData.internshipTitle, reportKind).filter(ch => ch.key !== '5')).map(ch => (
+                        {requiredChapters.map(ch => (
                           <div key={ch.key}>• {ch.label}</div>
                         ))}
                       </div>
                       {!hasApprovedPayment && (
                         <p className="text-xs text-amber-600 mt-2 font-medium">
-                          ⚠️ Bibliography excluded in free trial. Top up ₹499 for full reports.
+                          ⚠️ Chapter IV and Bibliography are excluded in the free trial. Top up ₹499 for full reports.
                         </p>
                       )}
                       <p className="text-xs text-muted-foreground mt-2">

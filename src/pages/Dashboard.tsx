@@ -164,7 +164,7 @@ const Dashboard = () => {
             label: pendingTopup?.checkout_provider === 'razorpay' ? 'Payment Confirmation Pending' : 'Payment Under Review',
           });
         } else {
-          setAccountStatus({ isActive: false, label: 'Inactive - Free Trial (Till Chapter 4)' });
+          setAccountStatus({ isActive: false, label: 'Inactive - Free Trial (Till Chapter 3)' });
         }
       }
     } catch (error) {
