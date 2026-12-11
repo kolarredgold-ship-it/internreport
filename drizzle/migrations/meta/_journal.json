@@ -22,6 +22,13 @@
       "when": 1796987843507,
       "tag": "0002_protect_razorpay_payment_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796989111553,
+      "tag": "0003_server_owned_generation_credits",
+      "breakpoints": true
     }
   ]
 }

@@ -19,7 +19,7 @@ import RazorpayReportPayment from '@/components/RazorpayReportPayment';
 import { paymentRequest } from '@/lib/razorpayCheckout';
 import GenerateShortcuts from '@/components/GenerateShortcuts';
 import QualityGate from '@/components/QualityGate';
-import { getGenerationFailure, shouldConsumeGenerationCredit } from '@/lib/generationFailure';
+import { getGenerationFailure, getGenerationLimitFailure, shouldConsumeGenerationCredit } from '@/lib/generationFailure';
 import { getReportKindTheme } from '@/lib/reportKindTheme';
 import { canGenerateChapter, getAccessibleChapters } from '../../supabase/functions/_shared/reportAccess';
 
@@ -230,6 +230,7 @@ const CreateReport = () => {
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // Timer for AI thinking
   const [isApiCalling, setIsApiCalling] = useState(false); // Track when API is being called
   const providerFailureRef = useRef<string | null>(null);
+  const limitFailureRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const thinkingTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -628,8 +629,8 @@ const CreateReport = () => {
   };
 
   // Generate a single chapter with retry logic and fallback to parts
-  const generateChapter = async (chapterKey: string, retries = 2): Promise<string | null> => {
-    if (providerFailureRef.current) return null;
+  const generateChapter = async (chapterKey: string, reportId: string, retries = 2): Promise<string | null> => {
+    if (providerFailureRef.current || limitFailureRef.current) return null;
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
         console.log(`Generating chapter ${chapterKey}, attempt ${attempt}/${retries}`);
@@ -641,6 +642,7 @@ const CreateReport = () => {
             ...getGenerationPayload(formData, reportKind),
             userId: user?.id,
             reportKind,
+            reportId,
             chapter: chapterKey,
           },
         });
@@ -653,6 +655,8 @@ const CreateReport = () => {
         setIsApiCalling(false); // Stop thinking timer on error
         const unavailable = await getGenerationFailure(error);
         if (unavailable) { providerFailureRef.current = unavailable; return null; }
+        const limit = await getGenerationLimitFailure(error);
+        if (limit) { limitFailureRef.current = limit; return null; }
         console.error(`Error generating chapter ${chapterKey} (attempt ${attempt}):`, error);
         
         // If this was the last attempt, try generating in parts
@@ -663,7 +667,7 @@ const CreateReport = () => {
             line: `🔄 Generating in smaller parts...` 
           }]);
           
-          const partsContent = await generateChapterInParts(chapterKey);
+          const partsContent = await generateChapterInParts(chapterKey, reportId);
           if (partsContent) {
             return partsContent;
           }
@@ -718,7 +722,7 @@ const CreateReport = () => {
   };
 
   // Generate chapter in smaller parts when full generation times out
-  const generateChapterInParts = async (chapterKey: string): Promise<string | null> => {
+  const generateChapterInParts = async (chapterKey: string, reportId: string): Promise<string | null> => {
     const chapterParts: Record<string, string[]> = reportKind === 'thesis'
       ? {
           'front': ['part1', 'part2'],
@@ -763,6 +767,7 @@ const CreateReport = () => {
             ...getGenerationPayload(formData, reportKind),
             userId: user?.id,
             reportKind,
+            reportId,
             chapter: chapterKey,
             part: part,
           },
@@ -794,6 +799,8 @@ const CreateReport = () => {
         setIsApiCalling(false);
         const unavailable = await getGenerationFailure(error);
         if (unavailable) { providerFailureRef.current = unavailable; return null; }
+        const limit = await getGenerationLimitFailure(error);
+        if (limit) { limitFailureRef.current = limit; return null; }
         setAllGeneratedLines(prev => [...prev, { 
           chapter: chapterKey, 
           line: `   ⚠️ Failed: ${partLabel}` 
@@ -823,6 +830,9 @@ const CreateReport = () => {
     }
 
     providerFailureRef.current = null;
+    limitFailureRef.current = null;
+    const retryReportId = await ensureReportRow();
+    if (!retryReportId) return;
     setGenerating(true);
     setCurrentChapter(chapterKey);
     setGenerationPhase(`Retrying ${chapter.label}...`);
@@ -830,7 +840,7 @@ const CreateReport = () => {
     // Add chapter header to preview
     setAllGeneratedLines(prev => [...prev, { chapter: chapterKey, line: `\n━━━ Retrying ${chapter.label} ━━━\n` }]);
     
-    const content = await generateChapter(chapterKey);
+    const content = await generateChapter(chapterKey, retryReportId);
     
     if (content) {
       setChapterContent(prev => {
@@ -872,6 +882,49 @@ const CreateReport = () => {
     setCurrentLine('');
   };
 
+  // Create the saved report row that owns this report's generation credit.
+  const ensureReportRow = async (existingId?: string | null): Promise<string | null> => {
+    const existing = existingId ?? currentReportId;
+    if (existing) return existing;
+
+    try {
+      const { data: reportData, error: reportError } = await supabase
+        .from('reports')
+        .insert({
+          user_id: user?.id,
+          student_name: formData.studentName,
+          register_number: formData.registerNumber,
+          course: formData.course,
+          college_name: formData.collegeName,
+          university: formData.university,
+          guide_name: formData.guideName,
+          internship_title: formData.internshipTitle,
+          company_name: formData.companyName,
+          company_location: formData.companyLocation,
+          internship_duration: formData.internshipDuration,
+          academic_year: formData.academicYear,
+          topic_specialization: formData.topicSpecialization,
+          report_kind: reportKind,
+          pages_count: clampPagesCount(formData.pagesCount, reportKind),
+          status: 'generating',
+        })
+        .select()
+        .single();
+
+      if (reportError) throw reportError;
+      setCurrentReportId(reportData.id);
+      return reportData.id;
+    } catch (error) {
+      console.error('Create report error:', error);
+      toast({
+        title: 'Error',
+        description: 'Failed to create report. Please try again.',
+        variant: 'destructive',
+      });
+      return null;
+    }
+  };
+
   // Generate all chapters sequentially
   const handleGenerateReport = async () => {
     if (!canGenerate) {
@@ -886,6 +939,7 @@ const CreateReport = () => {
     if (!validateForm()) return;
 
     providerFailureRef.current = null;
+    limitFailureRef.current = null;
     setGenerating(true);
     setFailedChapters([]);
     setCurrentLine('');
@@ -901,49 +955,13 @@ const CreateReport = () => {
       setLineCount(0);
     }
     
-    // Create or use existing report record
-    let reportId = currentReportId;
-    
+    // Create or use existing report record; the saved report owns the generation credit.
+    const reportId = await ensureReportRow(currentReportId);
     if (!reportId) {
-      try {
-        const { data: reportData, error: reportError } = await supabase
-          .from('reports')
-          .insert({
-            user_id: user?.id,
-            student_name: formData.studentName,
-            register_number: formData.registerNumber,
-            course: formData.course,
-            college_name: formData.collegeName,
-            university: formData.university,
-            guide_name: formData.guideName,
-            internship_title: formData.internshipTitle,
-            company_name: formData.companyName,
-            company_location: formData.companyLocation,
-            internship_duration: formData.internshipDuration,
-            academic_year: formData.academicYear,
-            topic_specialization: formData.topicSpecialization,
-            report_kind: reportKind,
-            pages_count: clampPagesCount(formData.pagesCount, reportKind),
-            status: 'generating',
-          })
-          .select()
-          .single();
-
-        if (reportError) throw reportError;
-        reportId = reportData.id;
-        setCurrentReportId(reportId);
-      } catch (error: any) {
-        console.error('Create report error:', error);
-        toast({
-          title: 'Error',
-          description: 'Failed to create report. Please try again.',
-          variant: 'destructive',
-        });
-        setGenerating(false);
-        return;
-      }
+      setGenerating(false);
+      return;
     }
-    
+
     const newContent: ChapterContent = { ...chapterContent };
     const failed: string[] = [];
     const times: number[] = [...chapterTimes];
@@ -1015,9 +1033,9 @@ const CreateReport = () => {
         let content: string | null = null;
         
         if (generateInParts) {
-          content = await generateChapterInParts(chapter.key);
+          content = await generateChapterInParts(chapter.key, reportId);
         } else {
-          content = await generateChapter(chapter.key);
+          content = await generateChapter(chapter.key, reportId);
         }
         
         return { key: chapter.key, label: chapter.label, content };
@@ -1072,7 +1090,7 @@ const CreateReport = () => {
       }
 
       setActiveChapters([]);
-      if (providerFailureRef.current) {
+      if (providerFailureRef.current || limitFailureRef.current) {
         failed.push(...chaptersToGenerate.slice(batchStart + BATCH_SIZE).map(ch => ch.key));
         break;
       }
@@ -1106,32 +1124,36 @@ const CreateReport = () => {
       }
     }
 
-    // Update generations count
-    if (!resumingReport && shouldConsumeGenerationCredit(
+    // Generation credits are claimed and refunded by the server, one per report.
+    if (reportId && !shouldConsumeGenerationCredit(
       availableChapters.filter(ch => newContent[ch.key]).length, availableChapters.length,
       failed.length, stopRequested, Boolean(providerFailureRef.current)
     )) {
       try {
-        const { data: profileData } = await supabase
-          .from('profiles')
-          .select('generations_used')
-          .eq('user_id', user?.id)
-          .maybeSingle();
-        
-        const newCount = (profileData?.generations_used || 0) + 1;
-        await supabase
-          .from('profiles')
-          .update({ generations_used: newCount })
-          .eq('user_id', user?.id);
-        
-        setGenerationsUsed(newCount);
+        await supabase.rpc('refund_report_generation_credit', { p_report_id: reportId });
       } catch (e) {
-        console.error('Error updating generations count:', e);
+        console.error('Error refunding generation credit:', e);
       }
     }
 
+    try {
+      const { data: profileData } = await supabase
+        .from('profiles')
+        .select('generations_used')
+        .eq('user_id', user?.id)
+        .maybeSingle();
+      setGenerationsUsed(profileData?.generations_used || 0);
+    } catch (e) {
+      console.error('Error refreshing generation count:', e);
+    }
+
     // Play sound notification when complete
-    if (providerFailureRef.current) {
+    if (limitFailureRef.current) {
+      setCanGenerate(false);
+      setNeedsTopup(true);
+      setShowPaymentModal(true);
+      toast({ title: "Generation limit reached", description: limitFailureRef.current, variant: "destructive" });
+    } else if (providerFailureRef.current) {
       toast({ title: "Generation temporarily unavailable", description: providerFailureRef.current, variant: "destructive" });
     } else if (failed.length === 0 && !stopRequested) {
       playCompletionSound();
@@ -1165,6 +1187,9 @@ const CreateReport = () => {
     if (failedChapters.length === 0) return;
 
     providerFailureRef.current = null;
+    limitFailureRef.current = null;
+    const retryReportId = await ensureReportRow();
+    if (!retryReportId) return;
     setGenerating(true);
     const stillFailed: string[] = [];
 
@@ -1177,7 +1202,7 @@ const CreateReport = () => {
       setGenerationProgress(Math.round((i / failedChapters.length) * 100));
       setGenerationPhase(`Retrying ${chapter.label}: ${chapter.description}...`);
 
-      const content = await generateChapter(chapterKey);
+      const content = await generateChapter(chapterKey, retryReportId);
       
       if (content) {
         setChapterContent(prev => {

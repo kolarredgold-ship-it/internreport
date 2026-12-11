@@ -164,6 +164,17 @@ const getMaxPagesCount = (kind: string) => kind === 'thesis' ? THESIS_MAX_PAGES_
       const topicSpecialization = createTopicFocus(body.topicSpecialization);
       const chapter = body.chapter || null;
       const part = body.part || null;
+      const rawReportId = typeof body.reportId === 'string' ? body.reportId.trim() : '';
+      const reportId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawReportId)
+        ? rawReportId
+        : null;
+
+      if (chapter && !reportId) {
+        return new Response(
+          JSON.stringify({ error: 'reportId is required to generate a chapter' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
   
       console.log("Input validation passed for user:", userId, "Kind:", reportKind, "Chapter:", chapter || "Full", "Part:", part || "Full");
  
@@ -186,6 +197,28 @@ const getMaxPagesCount = (kind: string) => kind === 'thesis' ? THESIS_MAX_PAGES_
      }
  
      let newCount = 0;
+
+     // ========== GENERATION CREDIT (server-owned, one per report) ==========
+     if (reportId) {
+       const { data: creditResult, error: creditError } = await supabaseAuth
+         .rpc('claim_report_generation_credit', { p_report_id: reportId });
+
+       if (creditError) {
+         console.error('Failed to claim generation credit:', creditError);
+         throw new Error('Failed to verify generation limit');
+       }
+
+       if (!creditResult?.success) {
+         console.warn(`Generation credit refused for user ${userId}, report ${reportId}`);
+         return new Response(
+           JSON.stringify({ error: creditResult?.error ?? 'Generation limit reached. Please top up.' }),
+           { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+         );
+       }
+
+       newCount = creditResult.generations_used ?? 0;
+     }
+
       const DEEPSEEK_API_KEY = Deno.env.get("DEEPSEEK_API_KEY");
       
       if (!DEEPSEEK_API_KEY) {
@@ -1016,6 +1049,7 @@ Signature of Candidate: _______________`
  
      if (chapter) {
        console.log(`Chapter ${chapter} generated successfully for user:`, userId);
+       await supabase.rpc('record_report_delivery', { p_report_id: reportId, p_user_id: userId });
        return new Response(
          JSON.stringify({
            content: generatedContent,
@@ -1026,7 +1060,7 @@ Signature of Candidate: _______________`
        );
      }
  
-     if (!chapter) {
+     if (!chapter && !reportId) {
        const { data: claimResult, error: claimError } = await supabase
          .rpc('claim_generation_slot', { p_user_id: userId });
  

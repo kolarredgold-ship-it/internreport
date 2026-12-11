@@ -445,6 +445,8 @@ export type Database = {
           created_at: string
           download_count: number
           file_url: string | null
+          generated_sections_count: number
+          generation_credit_consumed: boolean
           guide_name: string
           id: string
           internship_duration: string
@@ -471,6 +473,8 @@ export type Database = {
           created_at?: string
           download_count?: number
           file_url?: string | null
+          generated_sections_count?: number
+          generation_credit_consumed?: boolean
           guide_name: string
           id?: string
           internship_duration: string
@@ -496,6 +500,8 @@ export type Database = {
           created_at?: string
           download_count?: number
           file_url?: string | null
+          generated_sections_count?: number
+          generation_credit_consumed?: boolean
           guide_name?: string
           id?: string
           internship_duration?: string
@@ -711,6 +717,10 @@ export type Database = {
     Functions: {
       can_withdraw: { Args: { p_user_id: string }; Returns: Json }
       claim_generation_slot: { Args: { p_user_id: string }; Returns: Json }
+      claim_report_generation_credit: {
+        Args: { p_report_id: string }
+        Returns: Json
+      }
       credit_referral_earnings: {
         Args: { p_referred_user_id: string }
         Returns: Json
@@ -738,6 +748,14 @@ export type Database = {
           p_referred_user_id: string
           p_referrer_mobile: string
         }
+        Returns: Json
+      }
+      record_report_delivery: {
+        Args: { p_report_id: string; p_user_id?: string }
+        Returns: undefined
+      }
+      refund_report_generation_credit: {
+        Args: { p_report_id: string; p_user_id?: string }
         Returns: Json
       }
       request_withdrawal: {

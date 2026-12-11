@@ -15,3 +15,4 @@
 - [x] Restore saved practice questions through protected access; real student received 20 saved questions without paid AI calls.
 - [x] Check current DeepSeek availability: deployed generation returned content successfully.
 - [ ] Verify delivery and use of a real password reset email: waits on the account owner's inbox. Request and update flow tested with mocked email/session responses.
+- [x] Make free generation limits server-enforced: one credit per report claimed before any AI call, refunded only when nothing was delivered, and the browser can no longer change its own generations-used number. Verified with a signed-in test customer (24 tests pass, real UI generation delivered a chapter and consumed exactly one credit, second report refused with 403).
